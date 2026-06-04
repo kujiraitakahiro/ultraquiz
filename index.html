@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ウルトラクイズ</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50;
+            --danger-color: #f44336;
+            --text-color: #333;
+            --bg-color: #f9f9f9;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        #app-container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+        }
+        .screen {
+            display: none;
+        }
+        .screen.active {
+            display: block;
+        }
+        h1, h2 {
+            margin-top: 0;
+            color: var(--text-color);
+        }
+        .question-text {
+            font-size: 1.2rem;
+            margin: 20px 0 30px;
+            line-height: 1.5;
+            min-height: 3em;
+        }
+        .btn-group {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+        .btn {
+            font-size: 2rem;
+            width: 100px;
+            height: 100px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            color: white;
+            transition: transform 0.1s, opacity 0.2s;
+        }
+        .btn:hover {
+            opacity: 0.8;
+            transform: scale(1.05);
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        .btn-maru { background-color: var(--primary-color); }
+        .btn-batsu { background-color: var(--danger-color); }
+        
+        .btn-next {
+            background-color: #2196F3;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1.1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: 20px;
+            width: 100%;
+        }
+        .btn-next:hover { background-color: #1e88e5; }
+
+        .history-list {
+            text-align: left;
+            margin: 20px 0;
+            padding: 0;
+            list-style: none;
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            border-radius: 6px;
+        }
+        .history-list li {
+            padding: 10px 15px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+        }
+        .history-list li:last-child { border-bottom: none; }
+        
+        .score-display {
+            font-size: 3rem;
+            font-weight: bold;
+            color: var(--primary-color);
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <!-- クイズ回答画面 -->
+    <div id="quiz-screen" class="screen active">
+        <h2 id="q-number">第 1 問</h2>
+        <div id="q-text" class="question-text">ここに問題文が表示されます</div>
+        <div class="btn-group">
+            <button class="btn btn-maru" onclick="answer('〇')">〇</button>
+            <button class="btn btn-batsu" onclick="answer('×')">×</button>
+        </div>
+    </div>
+
+    <!-- 回答履歴画面 -->
+    <div id="history-screen" class="screen">
+        <h2>あなたの回答履歴</h2>
+        <ul id="history-list" class="history-list">
+            <!-- JavaScriptで履歴を生成 -->
+        </ul>
+        <button class="btn-next" onclick="showResultScreen()">結果を見る</button>
+    </div>
+
+    <!-- 最終結果画面 -->
+    <div id="result-screen" class="screen">
+        <h2>正解発表</h2>
+        <div id="score-display" class="score-display">0 / 15</div>
+        <p>お疲れ様でした！</p>
+        <button class="btn-next" onclick="resetQuiz()">もう一度挑戦する</button>
+    </div>
+</div>
+
+<script>
+    /**
+     * ==============================================================
+     * 【設定エリア】 問題文と正解の変更はここで行ってください
+     * ==============================================================
+     */
+    
+    // 問題文の設定（15問）
+    const questions = [
+        "問題1：",
+        "問題2：",
+        "問題3：",
+        "問題4：",
+        "問題5：",
+        "問題6：",
+        "問題7：",
+        "問題8：",
+        "問題9：",
+        "問題10：",
+        "問題11：",
+        "問題12：",
+        "問題13：",
+        "問題14：。",
+        "問題15："
+    ];
+
+    // 正解の設定
+    // ※ '〇' または '×' に変更してください
+    const correctAnswers = [
+        '×', '〇', '×', '×', '〇',
+        '〇', '×', '〇', '×', '〇',
+        '〇', '×', '〇', '×', '〇'
+    ];
+
+    /**
+     * ==============================================================
+     * 以下、システム制御ロジック（基本的に変更不要）
+     * ==============================================================
+     */
+    let currentIndex = 0;
+    let userAnswers = [];
+
+    // DOM要素の取得
+    const quizScreen = document.getElementById('quiz-screen');
+    const historyScreen = document.getElementById('history-screen');
+    const resultScreen = document.getElementById('result-screen');
+    
+    const qNumberEl = document.getElementById('q-number');
+    const qTextEl = document.getElementById('q-text');
+    const historyListEl = document.getElementById('history-list');
+    const scoreDisplayEl = document.getElementById('score-display');
+
+    // 初期化関数
+    function init() {
+        currentIndex = 0;
+        userAnswers = [];
+        showScreen(quizScreen);
+        renderQuestion();
+    }
+
+    // 問題の描画
+    function renderQuestion() {
+        qNumberEl.textContent = `第 ${currentIndex + 1} 問 / 全 ${questions.length} 問`;
+        qTextEl.textContent = questions[currentIndex];
+    }
+
+    // 回答ボタンが押された時の処理
+    function answer(choice) {
+        // 回答を記録
+        userAnswers.push(choice);
+        currentIndex++;
+
+        if (currentIndex < questions.length) {
+            // 次の問題へ
+            renderQuestion();
+        } else {
+            // 全問終了したら履歴画面へ
+            showHistoryScreen();
+        }
+    }
+
+    // 履歴画面の表示
+    function showHistoryScreen() {
+        showScreen(historyScreen);
+        
+        // 履歴リストを生成
+        historyListEl.innerHTML = '';
+        userAnswers.forEach((ans, index) => {
+            const li = document.createElement('li');
+            li.innerHTML = `<span>第 ${index + 1} 問</span> <span>あなたの回答：<b>${ans}</b></span>`;
+            historyListEl.appendChild(li);
+        });
+    }
+
+    // 結果画面の表示
+    function showResultScreen() {
+        showScreen(resultScreen);
+        
+        // 正解数の計算
+        let correctCount = 0;
+        for (let i = 0; i < questions.length; i++) {
+            if (userAnswers[i] === correctAnswers[i]) {
+                correctCount++;
+            }
+        }
+        
+        // スコアの表示
+        scoreDisplayEl.textContent = `${correctCount} / ${questions.length}`;
+    }
+
+    // クイズのリセット
+    function resetQuiz() {
+        init();
+    }
+
+    // 画面切り替えユーティリティ
+    function showScreen(targetScreen) {
+        quizScreen.classList.remove('active');
+        historyScreen.classList.remove('active');
+        resultScreen.classList.remove('active');
+        targetScreen.classList.add('active');
+    }
+
+    // アプリ起動
+    init();
+
+</script>
+</body>
+</html>
